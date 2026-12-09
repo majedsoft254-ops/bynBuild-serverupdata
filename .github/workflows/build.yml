@@ -1,0 +1,57 @@
+name: Build Android APK
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+      - name: Normalize project name
+        run: |
+          sed -i -E 's/^name:[[:space:]]*.*/name: majed_accounts/' pubspec.yaml
+          grep -q '^name: majed_accounts$' pubspec.yaml
+      - name: Generate Android platform
+        run: flutter create --project-name=majed_accounts --platforms=android .
+      - name: Configure Android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path("android/app/src/main/AndroidManifest.xml")
+          s=p.read_text(encoding="utf-8")
+          perm='<uses-permission android:name="android.permission.INTERNET" />'
+          if perm not in s:
+              i=s.find('>')
+              s=s[:i+1]+'\\n    '+perm+s[i+1:]
+          s=re.sub(r'android:label="[^"]*"', 'android:label="ماجدحساباتي"', s)
+          p.write_text(s,encoding="utf-8")
+          PY
+          rm -rf test
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Generate launcher icon
+        run: dart run flutter_launcher_icons
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Build release APK
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MAJED-HASABATI-V6-LICENSE-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
